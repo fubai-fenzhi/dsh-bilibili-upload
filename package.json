@@ -1,8 +1,8 @@
 {
   "name": "dsh-bilibili-upload",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "type": "module",
-  "description": "Upload and edit videos on Bilibili from DSH through biliup: title, description, tags, cover, partition, visibility, plus a settings panel.",
+  "description": "给做视频的 DSH 用户：在对话里上传和编辑 B 站视频，标题、封面、分区、可见性一句话搞定。",
   "license": "MIT",
   "author": "fubai-fenzhi",
   "homepage": "https://github.com/fubai-fenzhi/dsh-bilibili-upload#readme",
