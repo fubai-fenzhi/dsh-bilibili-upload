@@ -22,6 +22,7 @@
 | `tid` | 分区，默认 188（科技→计算机技术） |
 | `submit` | 提交接口，默认 **web**（分区映射更准；app 会映射成 21） |
 | `onlySelf` | `true`（默认）= 仅自己可见；`false` = 公开 |
+| `publishAt` | 可选，10 位 Unix 秒时间戳，透传 `biliup upload --dtime`；**距现在必须 ≥4 小时**，过去 / 非 10 位 / 不足 4h 分别报 `E_PUBLISH_PAST` / `E_PUBLISH_FORMAT` / `E_PUBLISH_TOO_SOON`（后者带最早可定 ISO）。**不传 = 立即发布，行为与 0.3.x 完全一致** |
 | `dryRun` | 只回显命令，不上传 |
 
 ### `bili_edit`
@@ -66,3 +67,13 @@
 - 默认仅自己可见，避免误公开
 - HTTP 路由（`/bili-upload/*`）先过 `ctx.connection.requestRejection` 的 Host/Origin 与浏览器身份校验，未通过直接返回 401/403
 - 只用于你自己的账号，遵守 B 站投稿规范
+
+<!-- common-service-section:start -->
+## 需要帮助？
+
+- **遇到问题怎么提问**：请写清插件版本、你执行的命令、完整报错；有截图更好。
+- **能提供什么**：发版体检（只出报告与会被拒项清单）、协作室搭建与用法答疑。
+- **不提供什么**：不代注册账号、不碰凭据与密钥、不承诺过门或上架；收款方式未定前只收意向。
+
+（本段为统一模板，包内信息以各自 README 为准。）
+<!-- common-service-section:end -->
