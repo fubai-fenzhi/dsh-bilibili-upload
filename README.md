@@ -23,6 +23,8 @@
 | `submit` | 提交接口，默认 **web**（分区映射更准；app 会映射成 21） |
 | `onlySelf` | `true`（默认）= 仅自己可见；`false` = 公开 |
 | `publishAt` | 可选，10 位 Unix 秒时间戳，透传 `biliup upload --dtime`；**距现在必须 ≥4 小时**，过去 / 非 10 位 / 不足 4h 分别报 `E_PUBLISH_PAST` / `E_PUBLISH_FORMAT` / `E_PUBLISH_TOO_SOON`（后者带最早可定 ISO）。**不传 = 立即发布，行为与 0.3.x 完全一致** |
+| `missionId` | 可选，B 站**活动话题** id（上传页「参与话题」那个数字），10 位以内纯数字，透传 `--mission-id`；非数字/超长报 `E_MISSION_FORMAT` |
+| `copyright` | `1` = 自制/原创（**默认，我们一律 1**），`2` = 转载；显式透传 `--copyright`，不再靠 CLI 默认 |
 | `dryRun` | 只回显命令，不上传 |
 
 ### `bili_edit`
