@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 
-import { classifyPublishState, normalizePublishAt, normalizeTags } from './lib/args.mjs';
+import { classifyPublishState, normalizeCopyright, normalizeMissionId, normalizePublishAt, normalizeTags } from './lib/args.mjs';
 import { normalizeConfig } from './lib/config.mjs';
 import { editArchive, showArchive } from './lib/edit.mjs';
 import { runBiliup, uploadVideo } from './lib/upload.mjs';
@@ -45,6 +45,8 @@ export function apply(ctx, config) {
       submit: { type: 'string', enum: ['app', 'web', 'b-cut-android'], description: 'Submission API; default web (web keeps the requested partition, app maps 188 to 21).' },
       onlySelf: { type: 'boolean', description: 'true (default) keeps it private (仅自己可见); false publishes publicly.' },
       publishAt: { type: 'integer', description: 'Optional 10-digit Unix seconds to schedule publish via biliup --dtime; must be at least 4 hours in the future. Omit = publish immediately (same as 0.3.x).' },
+      missionId: { type: 'string', description: 'Optional Bilibili mission (活动话题) id: digits only, up to 10 chars; forwarded as --mission-id.' },
+      copyright: { type: 'integer', description: '1 = 自制/原创 (default), 2 = 转载; forwarded as --copyright.' },
       dryRun: { type: 'boolean', description: 'Only return the biliup command; do not upload.' },
     }, ['video', 'title']),
     output: textOutput,
@@ -63,9 +65,11 @@ export function apply(ctx, config) {
       const submit = args.submit ?? cfg.defaultSubmit;
       const publishAt = normalizePublishAt(args.publishAt);
       const publishIso = publishAt ? new Date(publishAt * 1000).toISOString() : '';
+      const missionId = normalizeMissionId(args.missionId);
+      const copyright = normalizeCopyright(args.copyright);
 
       if (args.dryRun) {
-        return { text: `dry-run:\n${cfg.biliupPath} upload ${video} --title ${args.title} --desc ${args.desc ?? ''} --tag ${tags} --tid ${args.tid ?? cfg.defaultTid} --copyright 1 --submit ${submit}${cover ? ` --cover ${cover}` : ''}${onlySelf ? ' --is-only-self 1' : ''}${publishAt ? ` --dtime ${publishAt}（定时 ${publishIso}）` : ''}` };
+        return { text: `dry-run:\n${cfg.biliupPath} upload ${video} --title ${args.title} --desc ${args.desc ?? ''} --tag ${tags} --tid ${args.tid ?? cfg.defaultTid} --copyright ${copyright} --submit ${submit}${cover ? ` --cover ${cover}` : ''}${onlySelf ? ' --is-only-self 1' : ''}${publishAt ? ` --dtime ${publishAt}（定时 ${publishIso}）` : ''}${missionId ? ` --mission-id ${missionId}` : ''}` };
       }
 
       const result = await uploadVideo({
@@ -79,6 +83,8 @@ export function apply(ctx, config) {
         onlySelf,
         submit,
         publishAt,
+        missionId,
+        copyright,
         timeoutMs: cfg.timeoutMs,
       });
       const state = classifyPublishState({ publishAt, output: `${result.stdout}\n${result.stderr}` });
@@ -86,6 +92,8 @@ export function apply(ctx, config) {
         result.ok ? `上传成功：${result.bvid}${result.aid ? `（aid ${result.aid}）` : ''}` : `上传失败（exit ${result.code}）`,
         `可见性：${onlySelf ? '仅自己可见（去创作中心改公开，或用 bili_edit）' : '公开'}`,
       ];
+      lines.push(`原创：copyright=${copyright}（${copyright === '2' ? '转载' : '自制/原创'}）`);
+      if (missionId) lines.push(`活动话题：missionId=${missionId}`);
       if (publishAt) {
         lines.push(`发布状态：${state === 'scheduled' ? `已定时 ${publishIso}` : state === 'published' ? '已发布（公开）' : '未知（回读失败，不假装成功）'}`);
       }
