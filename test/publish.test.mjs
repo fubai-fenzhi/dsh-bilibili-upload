@@ -6,6 +6,8 @@ import {
   PublishAtError,
   buildUploadArgs,
   classifyPublishState,
+  normalizeCopyright,
+  normalizeMissionId,
   normalizePublishAt,
 } from '../lib/args.mjs';
 
@@ -59,3 +61,19 @@ test('classifyPublishState distinguishes scheduled / published / unknown', () =>
   assert.equal(classifyPublishState({ output: '"state":0', now: NOW }), 'published');
   assert.equal(classifyPublishState({ publishAt: future, output: 'garbage', now: NOW }), 'unknown');
 });
+
+test('missionId is validated and forwarded as --mission-id', () => {
+  assert.equal(normalizeMissionId('12345'), '12345');
+  const args = buildUploadArgs({ ...base, missionId: '1234567890' });
+  assert.equal(args[args.indexOf('--mission-id') + 1], '1234567890');
+  assert.throws(() => normalizeMissionId('12a'), (error) => error.code === 'E_MISSION_FORMAT');
+  assert.throws(() => normalizeMissionId('12345678901'), (error) => error.code === 'E_MISSION_FORMAT');
+});
+
+test('copyright defaults to 1 explicitly and accepts 2', () => {
+  assert.equal(normalizeCopyright(undefined), '1');
+  assert.equal(buildUploadArgs(base).includes('--copyright') && buildUploadArgs(base)[buildUploadArgs(base).indexOf('--copyright') + 1], '1');
+  assert.equal(buildUploadArgs({ ...base, copyright: 2 })[buildUploadArgs({ ...base, copyright: 2 }).indexOf('--copyright') + 1], '2');
+  assert.throws(() => normalizeCopyright(3), (error) => error.code === 'E_COPYRIGHT_FORMAT');
+});
+
