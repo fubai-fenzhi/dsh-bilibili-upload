@@ -1,6 +1,6 @@
 {
   "name": "dsh-bilibili-upload",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "type": "module",
   "description": "给做视频的 DSH 用户：在对话里上传和编辑 B 站视频，标题、封面、分区、可见性一句话搞定。",
   "license": "MIT",
