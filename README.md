@@ -1,5 +1,9 @@
 # dsh-bilibili-upload
 
+> **Need it set up / customized?** → DM **腐败-分子** on Bilibili: [space.bilibili.com/317009749](https://space.bilibili.com/317009749)
+> **要装 / 要定制？** → B站私信「腐败-分子」：[space.bilibili.com/317009749](https://space.bilibili.com/317009749)
+
+
 把视频从 DSH 上传/编辑到 B 站，底层用 [biliup](https://github.com/biliup/biliup) CLI。
 
 ## 前提
