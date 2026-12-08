@@ -4,6 +4,7 @@
 
 ## 最近更新
 
+- **0.5.2** · 2026-12-09 · D-066 口径：默认分区改 **21（生活→日常）**；上传命令固定显式 `--no-reprint 0`（允许转载）；`tid` 仍可显式覆盖（如 188）。
 - **0.5.1** · 2026-12-09 · 简介风险词预检：上传/改简介前先扫 `RISK_HITS`，命中直接 `E_DESC_RISK` 拒绝；改完回读作者端 + 公开端字数与风险词。
 - **0.5.0** · 2026-12-08 · `publishAt` 定时（≥4h，三个固定错误码）、`missionId` 活动话题、`copyright` 显式透传。
 
@@ -24,8 +25,8 @@
 | `desc` | 简介 |
 | `tags` | 标签数组，默认用配置 |
 | `cover` | 封面图绝对路径（4:3 或 16:9） |
-| `tid` | 分区，默认 188（科技→计算机技术） |
-| `submit` | 提交接口，默认 **web**（分区映射更准；app 会映射成 21） |
+| `tid` | 分区，默认 **21**（生活→日常，D-066 2026-12-09；显式传 188 等仍生效） |
+| `submit` | 提交接口，默认 **web**（分区映射更准；app 会映射部分分区） |
 | `onlySelf` | `true`（默认）= 仅自己可见；`false` = 公开 |
 | `publishAt` | 可选，10 位 Unix 秒时间戳，透传 `biliup upload --dtime`；**距现在必须 ≥4 小时**，过去 / 非 10 位 / 不足 4h 分别报 `E_PUBLISH_PAST` / `E_PUBLISH_FORMAT` / `E_PUBLISH_TOO_SOON`（后者带最早可定 ISO）。**不传 = 立即发布，行为与 0.3.x 完全一致** |
 | `missionId` | 可选，B 站**活动话题** id（上传页「参与话题」那个数字），10 位以内纯数字，透传 `--mission-id`；非数字/超长报 `E_MISSION_FORMAT` |
@@ -33,6 +34,8 @@
 | `dryRun` | 只回显命令，不上传 |
 
 上传前会跑**简介风险词预检**（微信 / QQ / 公众号 / 链接 / 搜索 / 回链 / 入口 / 加我 / npm / GitHub / http）：dry-run 输出 `RISK_HITS`；正式上传命中直接报 `E_DESC_RISK`，先改文案再传。
+
+上传命令固定带 `--no-reprint 0`（允许转载；与 D-066 一致），无需调用方再传。
 
 ### `bili_edit`
 
@@ -65,7 +68,7 @@
   name: dsh-bilibili-upload
   config:
     biliupPath: 'C:\path\to\biliup.exe'
-    defaultTid: 188
+    defaultTid: 21
     defaultTags: [DeepSeek Harness, DSH, 插件]
     defaultOnlySelf: true
     defaultSubmit: web
