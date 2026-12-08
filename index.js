@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs';
 
 import { classifyPublishState, normalizeCopyright, normalizeMissionId, normalizePublishAt, normalizeTags } from './lib/args.mjs';
 import { normalizeConfig } from './lib/config.mjs';
-import { editArchive, showArchive } from './lib/edit.mjs';
+import { descRiskLine, assertDescSafe, formatRiskHits } from './lib/desc-risk.mjs';
+import { editArchive, readbackDescriptions, showArchive } from './lib/edit.mjs';
 import { runBiliup, uploadVideo } from './lib/upload.mjs';
 import { SKILL_REGISTRATION } from './lib/skill.mjs';
 
@@ -67,16 +68,22 @@ export function apply(ctx, config) {
       const publishIso = publishAt ? new Date(publishAt * 1000).toISOString() : '';
       const missionId = normalizeMissionId(args.missionId);
       const copyright = normalizeCopyright(args.copyright);
+      const desc = args.desc ?? '';
 
       if (args.dryRun) {
-        return { text: `dry-run:\n${cfg.biliupPath} upload ${video} --title ${args.title} --desc ${args.desc ?? ''} --tag ${tags} --tid ${args.tid ?? cfg.defaultTid} --copyright ${copyright} --submit ${submit}${cover ? ` --cover ${cover}` : ''}${onlySelf ? ' --is-only-self 1' : ''}${publishAt ? ` --dtime ${publishAt}（定时 ${publishIso}）` : ''}${missionId ? ` --mission-id ${missionId}` : ''}` };
+        return { text: `dry-run:\n${descRiskLine(desc)}\n${cfg.biliupPath} upload ${video} --title ${args.title} --desc ${desc} --tag ${tags} --tid ${args.tid ?? cfg.defaultTid} --copyright ${copyright} --submit ${submit}${cover ? ` --cover ${cover}` : ''}${onlySelf ? ' --is-only-self 1' : ''}${publishAt ? ` --dtime ${publishAt}（定时 ${publishIso}）` : ''}${missionId ? ` --mission-id ${missionId}` : ''}` };
       }
+
+      // Precheck: a description that points readers to npm/GitHub or an off-site
+      // entry gets the public description cleared after review. Refuse and ask
+      // the caller to change it before uploading.
+      assertDescSafe(desc);
 
       const result = await uploadVideo({
         biliupPath: cfg.biliupPath,
         video,
         title: args.title,
-        desc: args.desc ?? '',
+        desc,
         tags,
         cover,
         tid: args.tid ?? cfg.defaultTid,
@@ -137,9 +144,14 @@ export function apply(ctx, config) {
           text: [
             `当前：state=${archive.state} title=${archive.title} tid=${archive.tid} is_only_self=${archive.is_only_self}`,
             `计划：${Object.entries(overrides).map(([key, value]) => `${key}=${value}`).join(' ') || '（无变更）'}`,
+            ...(typeof overrides.desc === 'string' ? [descRiskLine(overrides.desc)] : []),
           ].join('\n'),
         };
       }
+
+      // Precheck the new description before touching the archive; the public
+      // description has been cleared before for off-site entry words.
+      if (typeof overrides.desc === 'string') assertDescSafe(overrides.desc);
 
       const result = await editArchive({ biliupPath: cfg.biliupPath, cookiePath: cfg.cookiePath, bvid, overrides });
       if (result.state === 'reviewing') return { text: `${bvid} 审核中（state=-30），B 站不接受修改；审核结束后再试。` };
@@ -154,6 +166,15 @@ export function apply(ctx, config) {
           const after = await showArchive({ biliupPath: cfg.biliupPath, bvid });
           const archive = after.archive ?? {};
           lines.push(`改后：state=${archive.state} title=${archive.title} tid=${archive.tid} is_only_self=${archive.is_only_self}`);
+          if (typeof overrides.desc === 'string') {
+            const rb = await readbackDescriptions({ authorDesc: archive.desc, bvid });
+            lines.push(
+              `简介回读：作者端 ${rb.authorDesc.length} 字 / 公开端 ${rb.publicDesc === null ? '不可读' : `${rb.publicDesc.length} 字`}`,
+              `简介风险词：作者端 ${formatRiskHits(rb.authorRisk)} / 公开端 ${rb.publicRisk === null ? '不可读' : formatRiskHits(rb.publicRisk)}`,
+            );
+            if (rb.publicDesc === '') lines.push('公开端简介为空：可能仍在审核或被清空，稍后复查');
+            if (rb.publicError) lines.push(`公开端回读失败：${rb.publicError}`);
+          }
         } catch {
           lines.push('修改已提交，回读状态失败（稍等几秒再看）');
         }
