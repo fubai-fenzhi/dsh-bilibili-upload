@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildEditPayload, classifyArchiveState, parseShowOutput } from '../lib/edit.mjs';
+import { buildEditPayload, classifyArchiveState, parseShowOutput, readbackDescriptions } from '../lib/edit.mjs';
 
 const SHOW_OUTPUT = `2026-11-26 22:34:29  INFO biliup_cli::uploader: user: someone
 {
@@ -69,4 +69,42 @@ test('classifyArchiveState: -30 是审核中，不是已退回', () => {
 
 test('classifyArchiveState: 其他 state 仍可编辑', () => {
   assert.equal(classifyArchiveState(0).editable, true);
+});
+
+test('readbackDescriptions reads both sides and flags risk words', async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    return { json: async () => ({ code: 0, data: { desc: '公开端干净简介' } }) };
+  };
+  const rb = await readbackDescriptions({ authorDesc: '作者端旧简介 npm', bvid: 'BV1Lz1Jz7Edf', fetchImpl });
+  assert.match(calls[0], /web-interface\/view\?bvid=BV1Lz1Jz7Edf/);
+  assert.equal(rb.authorDesc, '作者端旧简介 npm');
+  assert.equal(rb.publicDesc, '公开端干净简介');
+  assert.deepEqual(rb.authorRisk.map((hit) => hit.word), ['npm']);
+  assert.deepEqual(rb.publicRisk, []);
+  assert.equal(rb.publicError, '');
+});
+
+test('readbackDescriptions reports an unreadable public side instead of faking empty', async () => {
+  const rb = await readbackDescriptions({
+    authorDesc: '干净',
+    bvid: 'BV1Lz1Jz7Edf',
+    fetchImpl: async () => ({ json: async () => ({ code: -404, message: '啥都木有' }) }),
+  });
+  assert.equal(rb.publicDesc, null);
+  assert.match(rb.publicError, /-404/);
+  assert.equal(rb.publicRisk, null);
+});
+
+test('readbackDescriptions survives a thrown fetch', async () => {
+  const rb = await readbackDescriptions({
+    authorDesc: '干净',
+    bvid: 'BV1Lz1Jz7Edf',
+    fetchImpl: async () => {
+      throw new Error('network down');
+    },
+  });
+  assert.equal(rb.publicDesc, null);
+  assert.match(rb.publicError, /network down/);
 });
