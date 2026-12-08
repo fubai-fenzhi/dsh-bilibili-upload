@@ -40,7 +40,7 @@ test('non 10-digit publishAt is rejected with E_PUBLISH_FORMAT', () => {
   }
 });
 
-test('omitting publishAt keeps 0.3.x behavior exactly', () => {
+test('omitting publishAt keeps immediate-publish behavior', () => {
   assert.equal(normalizePublishAt(undefined, NOW), undefined);
   assert.deepEqual(buildUploadArgs(base), [
     'upload', 'E:/v.mp4',
@@ -49,10 +49,17 @@ test('omitting publishAt keeps 0.3.x behavior exactly', () => {
     '--tag', 'a',
     '--tid', '188',
     '--copyright', '1',
+    '--no-reprint', '0',
     '--submit', 'web',
     '--is-only-self', '1',
   ]);
   assert.equal(buildUploadArgs(base).includes('--dtime'), false);
+});
+
+test('default tid is 21 and buildUploadArgs always passes --no-reprint 0', () => {
+  const args = buildUploadArgs({ video: 'E:/v.mp4', title: 't' });
+  assert.equal(args[args.indexOf('--tid') + 1], '21');
+  assert.equal(args[args.indexOf('--no-reprint') + 1], '0');
 });
 
 test('classifyPublishState distinguishes scheduled / published / unknown', () => {
