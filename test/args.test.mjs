@@ -26,6 +26,7 @@ test('buildUploadArgs builds the biliup upload command', () => {
     '--tag', 'a,b',
     '--tid', '188',
     '--copyright', '1',
+    '--no-reprint', '0',
     '--submit', 'app',
     '--cover', 'E:/c.png',
     '--is-only-self', '1',
@@ -42,6 +43,14 @@ test('buildUploadArgs omits private flag when publishing publicly', () => {
   const args = buildUploadArgs({ video: 'v.mp4', title: 'T', onlySelf: false });
   assert.ok(!args.includes('--is-only-self'));
   assert.ok(!args.includes('--cover'));
+});
+
+test('default partition is 21 (生活-日常, D-066) and no-reprint is explicit', () => {
+  const args = buildUploadArgs({ video: 'v.mp4', title: 'T' });
+  assert.equal(args[args.indexOf('--tid') + 1], '21');
+  assert.equal(args[args.indexOf('--no-reprint') + 1], '0');
+  const explicit = buildUploadArgs({ video: 'v.mp4', title: 'T', tid: 188 });
+  assert.equal(explicit[explicit.indexOf('--tid') + 1], '188');
 });
 
 test('parseUploadResult reads bvid and aid from biliup log', () => {
