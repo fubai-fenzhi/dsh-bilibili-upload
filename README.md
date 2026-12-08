@@ -1,10 +1,11 @@
 # dsh-bilibili-upload
 
-> **Need it set up / customized?** → DM **腐败-分子** on Bilibili: [space.bilibili.com/317009749](https://space.bilibili.com/317009749)
-> **要装 / 要定制？** → B站私信「腐败-分子」：[space.bilibili.com/317009749](https://space.bilibili.com/317009749)
-
-
 把视频从 DSH 上传/编辑到 B 站，底层用 [biliup](https://github.com/biliup/biliup) CLI。
+
+## 最近更新
+
+- **0.5.1** · 2026-12-09 · 简介风险词预检：上传/改简介前先扫 `RISK_HITS`，命中直接 `E_DESC_RISK` 拒绝；改完回读作者端 + 公开端字数与风险词。
+- **0.5.0** · 2026-12-08 · `publishAt` 定时（≥4h，三个固定错误码）、`missionId` 活动话题、`copyright` 显式透传。
 
 ## 前提
 
@@ -31,12 +32,15 @@
 | `copyright` | `1` = 自制/原创（**默认，我们一律 1**），`2` = 转载；显式透传 `--copyright`，不再靠 CLI 默认 |
 | `dryRun` | 只回显命令，不上传 |
 
+上传前会跑**简介风险词预检**（微信 / QQ / 公众号 / 链接 / 搜索 / 回链 / 入口 / 加我 / npm / GitHub / http）：dry-run 输出 `RISK_HITS`；正式上传命中直接报 `E_DESC_RISK`，先改文案再传。
+
 ### `bili_edit`
 
 改已上传稿件的标题/分区/标签/简介/可见性（走 B 站官方编辑接口，需要本机 cookies）。
 
 - 审核中（state -50）会拒绝并提示稍后重试
-- 改完自动回读状态
+- 改简介前先预检：`dryRun: true` 会多打一行 `简介风险词：RISK_HITS=[...]`，命中就先改文案；非 dry-run 命中直接 `E_DESC_RISK` 拒绝
+- 改完自动回读状态；改过简介还会回读**作者端**（`biliup show`）与**公开端**（`x/web-interface/view`）的字数和风险词，公开端为空会提示「审核中或被清空，稍后复查」
 
 ### `bili_check`
 
