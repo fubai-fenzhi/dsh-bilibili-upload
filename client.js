@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
       const [desc, setDesc] = React.useState('');
       const [tags, setTags] = React.useState('');
       const [cover, setCover] = React.useState('');
-      const [tid, setTid] = React.useState('188');
+      const [tid, setTid] = React.useState('21');
       const [submit, setSubmit] = React.useState('web');
       const [onlySelf, setOnlySelf] = React.useState(true);
       const [busy, setBusy] = React.useState(false);
@@ -56,7 +56,7 @@ window.__ModuleLoader__.load({
         desc,
         tags: tags.split(',').map((item) => item.trim()).filter(Boolean),
         cover,
-        tid: Number.parseInt(tid, 10) || 188,
+        tid: Number.parseInt(tid, 10) || 21,
         submit,
         onlySelf,
       });
