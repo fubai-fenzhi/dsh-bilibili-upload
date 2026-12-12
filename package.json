@@ -1,6 +1,6 @@
 {
   "name": "dsh-bilibili-upload",
-  "version": "0.5.3",
+  "version": "0.6.0",
   "type": "module",
   "description": "给做视频的 DSH 用户：在对话里上传和编辑 B 站视频，标题、封面、分区、可见性一句话搞定。",
   "license": "MIT",
@@ -17,7 +17,9 @@
     "bilibili",
     "biliup",
     "upload",
-    "video"
+    "video",
+    "node",
+    "no-binary"
   ],
   "engines": {
     "node": ">=18",
@@ -27,7 +29,7 @@
     "access": "public"
   },
   "scripts": {
-    "test": "node test/args.test.mjs && node test/publish.test.mjs && node test/edit.test.mjs && node test/guard.test.mjs && node test/desc-risk.test.mjs"
+    "test": "node test/args.test.mjs && node test/publish.test.mjs && node test/edit.test.mjs && node test/guard.test.mjs && node test/desc-risk.test.mjs && node test/web-upload.test.mjs"
   },
   "exports": {
     ".": "./index.js",
