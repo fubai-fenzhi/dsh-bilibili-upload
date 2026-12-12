@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildUploadArgs, normalizeTags, parseUploadResult } from '../lib/args.mjs';
+import { buildUploadArgs, normalizeTags, parseUploadResult, resolveMissionId } from '../lib/args.mjs';
+import { normalizeConfig } from '../lib/config.mjs';
 
 test('normalizeTags accepts arrays and comma strings, trims, dedupes', () => {
   assert.equal(normalizeTags([' a ', 'b', 'A', '']), 'a,b');
@@ -43,6 +44,21 @@ test('buildUploadArgs omits private flag when publishing publicly', () => {
   const args = buildUploadArgs({ video: 'v.mp4', title: 'T', onlySelf: false });
   assert.ok(!args.includes('--is-only-self'));
   assert.ok(!args.includes('--cover'));
+});
+
+test('defaultMissionId auto-adds --mission-id when the caller omits missionId', () => {
+  const cfg = normalizeConfig({ defaultMissionId: '4070254' });
+  const args = buildUploadArgs({ video: 'v.mp4', title: 'T', missionId: resolveMissionId(undefined, cfg.defaultMissionId) });
+  const index = args.indexOf('--mission-id');
+  assert.ok(index >= 0);
+  assert.equal(args[index + 1], '4070254');
+
+  const noDefault = normalizeConfig({});
+  const plain = buildUploadArgs({ video: 'v.mp4', title: 'T', missionId: resolveMissionId(undefined, noDefault.defaultMissionId) });
+  assert.ok(!plain.includes('--mission-id'));
+
+  const explicit = buildUploadArgs({ video: 'v.mp4', title: 'T', missionId: resolveMissionId('123', cfg.defaultMissionId) });
+  assert.equal(explicit[explicit.indexOf('--mission-id') + 1], '123');
 });
 
 test('default partition is 21 (生活-日常, D-066) and no-reprint is explicit', () => {
