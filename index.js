@@ -5,6 +5,7 @@ import { normalizeConfig } from './lib/config.mjs';
 import { descRiskLine, assertDescSafe, formatRiskHits } from './lib/desc-risk.mjs';
 import { editArchive, readbackDescriptions, showArchive } from './lib/edit.mjs';
 import { runBiliup, uploadVideo } from './lib/upload.mjs';
+import { checkWebLogin, dryRunText, normalizeWebFields, readback as webReadback, uploadWeb } from './lib/web-upload.mjs';
 import { SKILL_REGISTRATION } from './lib/skill.mjs';
 
 export const name = 'dsh-bilibili-upload';
@@ -35,7 +36,7 @@ export function apply(ctx, config) {
 
   ctx.tools.register({
     name: 'bili_upload',
-    description: 'Upload a video to Bilibili through biliup (requires a one-time biliup login). Defaults to private (仅自己可见) for safety; pass onlySelf=false to publish publicly. Returns the BV id on success.',
+    description: 'Upload a video to Bilibili through the pure-Node web API (no biliup binary required). Defaults to private (仅自己可见); pass onlySelf=false to publish publicly. Optional biliup fallback only when config uploader="biliup". Returns the BV id on success.',
     parameters: objectSchema({
       video: { type: 'string', description: 'Absolute path to the video file.' },
       title: { type: 'string', description: 'Video title (Bilibili limit about 80 chars).' },
@@ -43,12 +44,12 @@ export function apply(ctx, config) {
       tags: { type: 'array', items: { type: 'string' }, description: 'Tags; defaults to the configured defaultTags.' },
       cover: { type: 'string', description: 'Optional absolute cover image path (4:3 or 16:9).' },
       tid: { type: 'integer', description: 'Partition id; default 21 (生活 → 日常, D-066 2026-12-09).' },
-      submit: { type: 'string', enum: ['app', 'web', 'b-cut-android'], description: 'Submission API; default web (web keeps the requested partition, app maps some partitions to a parent).' },
+      submit: { type: 'string', enum: ['app', 'web', 'b-cut-android'], description: 'Only used by the optional biliup fallback; the web uploader always uses add/v3.' },
       onlySelf: { type: 'boolean', description: 'true (default) keeps it private (仅自己可见); false publishes publicly.' },
-      publishAt: { type: 'integer', description: 'Optional 10-digit Unix seconds to schedule publish via biliup --dtime; must be at least 4 hours in the future. Omit = publish immediately (same as 0.3.x).' },
-      missionId: { type: 'string', description: 'Optional Bilibili mission (活动话题) id: digits only, up to 10 chars; forwarded as --mission-id.' },
-      copyright: { type: 'integer', description: '1 = 自制/原创 (default), 2 = 转载; forwarded as --copyright.' },
-      dryRun: { type: 'boolean', description: 'Only return the biliup command; do not upload.' },
+      publishAt: { type: 'integer', description: 'Optional 10-digit Unix seconds; at least 4 hours in the future. Omit = publish immediately.' },
+      missionId: { type: 'string', description: 'Optional Bilibili mission (活动话题) id: digits only, up to 10 chars.' },
+      copyright: { type: 'integer', description: '1 = 自制/原创 (default), 2 = 转载.' },
+      dryRun: { type: 'boolean', description: 'Only return the resolved path, fields and desc risk; do not upload.' },
     }, ['video', 'title']),
     output: textOutput,
     async execute(args) {
@@ -57,9 +58,6 @@ export function apply(ctx, config) {
       if (!existsSync(video)) throw new Error(`视频不存在：${video}`);
       const cover = typeof args.cover === 'string' && args.cover.trim() ? args.cover.trim() : '';
       if (cover && !existsSync(cover)) throw new Error(`封面不存在：${cover}`);
-      if (!cfg.biliupPath) throw new Error('未配置 biliupPath：请在插件配置里填写 biliup 可执行文件路径，或设置 BILIUP_PATH 环境变量');
-      if (!existsSync(cfg.biliupPath)) throw new Error(`找不到 biliup：${cfg.biliupPath}`);
-      if (!existsSync(cfg.cookiePath)) throw new Error(`未登录：找不到 ${cfg.cookiePath}。请先在 biliup 目录运行 login.bat（biliup login）扫码`);
 
       const onlySelf = args.onlySelf ?? cfg.defaultOnlySelf;
       const tags = normalizeTags(args.tags && args.tags.length ? args.tags : cfg.defaultTags);
@@ -69,9 +67,20 @@ export function apply(ctx, config) {
       const missionId = resolveMissionId(args.missionId, cfg.defaultMissionId);
       const copyright = normalizeCopyright(args.copyright);
       const desc = args.desc ?? '';
+      const fields = normalizeWebFields({
+        video, title: args.title, desc, tags, cover, tid: args.tid ?? cfg.defaultTid, onlySelf, publishAt, missionId, copyright,
+      });
 
       if (args.dryRun) {
-        return { text: `dry-run:\n${descRiskLine(desc)}\n${cfg.biliupPath} upload ${video} --title ${args.title} --desc ${desc} --tag ${tags} --tid ${args.tid ?? cfg.defaultTid} --copyright ${copyright} --submit ${submit}${cover ? ` --cover ${cover}` : ''}${onlySelf ? ' --is-only-self 1' : ''}${publishAt ? ` --dtime ${publishAt}（定时 ${publishIso}）` : ''}${missionId ? ` --mission-id ${missionId}` : ''}` };
+        return {
+          text: [
+            `uploader: ${cfg.uploader}${cfg.uploader === 'biliup' ? `（${cfg.biliupPath || '未配置 biliupPath'}）` : '（pure Node，无二进制）'}`,
+            `cookie: ${cfg.cookiePath || '未配置 cookiePath'}`,
+            descRiskLine(desc),
+            dryRunText(fields),
+            cfg.uploader === 'biliup' && publishAt ? `biliup dtime: ${publishAt}（定时 ${publishIso}）` : '',
+          ].filter(Boolean).join('\n'),
+        };
       }
 
       // Precheck: a description that points readers to npm/GitHub or an off-site
@@ -79,32 +88,48 @@ export function apply(ctx, config) {
       // the caller to change it before uploading.
       assertDescSafe(desc);
 
-      const result = await uploadVideo({
-        biliupPath: cfg.biliupPath,
-        video,
-        title: args.title,
-        desc,
-        tags,
-        cover,
-        tid: args.tid ?? cfg.defaultTid,
-        onlySelf,
-        submit,
-        publishAt,
-        missionId,
-        copyright,
-        timeoutMs: cfg.timeoutMs,
-      });
-      const state = classifyPublishState({ publishAt, output: `${result.stdout}\n${result.stderr}` });
-      const lines = [
-        result.ok ? `上传成功：${result.bvid}${result.aid ? `（aid ${result.aid}）` : ''}` : `上传失败（exit ${result.code}）`,
-        `可见性：${onlySelf ? '仅自己可见（去创作中心改公开，或用 bili_edit）' : '公开'}`,
-      ];
-      lines.push(`原创：copyright=${copyright}（${copyright === '2' ? '转载' : '自制/原创'}）`);
-      if (missionId) lines.push(`活动话题：missionId=${missionId}`);
-      if (publishAt) {
-        lines.push(`发布状态：${state === 'scheduled' ? `已定时 ${publishIso}` : state === 'published' ? '已发布（公开）' : '未知（回读失败，不假装成功）'}`);
+      if (cfg.uploader === 'biliup') {
+        if (!cfg.biliupPath) throw new Error('uploader=biliup 但未配置 biliupPath；可改为 uploader=web 或设置 BILIUP_PATH');
+        if (!existsSync(cfg.biliupPath)) throw new Error(`找不到 biliup：${cfg.biliupPath}`);
+        if (!cfg.cookiePath || !existsSync(cfg.cookiePath)) throw new Error(`未登录：找不到 ${cfg.cookiePath}。请先运行 biliup login 扫码`);
+        const result = await uploadVideo({
+          biliupPath: cfg.biliupPath, video, title: args.title, desc, tags, cover,
+          tid: args.tid ?? cfg.defaultTid, onlySelf, submit, publishAt, missionId, copyright, timeoutMs: cfg.timeoutMs,
+        });
+        const state = classifyPublishState({ publishAt, output: `${result.stdout}\n${result.stderr}` });
+        const lines = [
+          result.ok ? `上传成功：${result.bvid}${result.aid ? `（aid ${result.aid}）` : ''}` : `上传失败（exit ${result.code}）`,
+          `可见性：${onlySelf ? '仅自己可见（去创作中心改公开，或用 bili_edit）' : '公开'}`,
+          `原创：copyright=${copyright}（${copyright === '2' ? '转载' : '自制/原创'}）`,
+        ];
+        if (missionId) lines.push(`活动话题：missionId=${missionId}`);
+        if (publishAt) lines.push(`发布状态：${state === 'scheduled' ? `已定时 ${publishIso}` : state === 'published' ? '已发布（公开）' : '未知（回读失败，不假装成功）'}`);
+        if (!result.ok) lines.push('--- stdout ---', tail(result.stdout), '--- stderr ---', tail(result.stderr));
+        return { text: lines.join('\n') };
       }
-      if (!result.ok) lines.push('--- stdout ---', tail(result.stdout), '--- stderr ---', tail(result.stderr));
+
+      if (!cfg.cookiePath) throw new Error('未配置 cookiePath：填 biliup cookies.json 路径，或设置 BILI_COOKIE_FILE');
+      if (!existsSync(cfg.cookiePath)) throw new Error(`cookies 不存在：${cfg.cookiePath}（可复用 biliup 的 cookies.json，不需要 biliup 二进制）`);
+      const result = await uploadWeb({
+        cookiePath: cfg.cookiePath,
+        video, title: args.title, desc, tags, cover,
+        tid: args.tid ?? cfg.defaultTid, onlySelf, publishAt, missionId, copyright,
+      });
+      const rb = result.readback || { found: false };
+      const lines = [
+        `上传成功：${result.bvid}${result.aid ? `（aid ${result.aid}）` : ''}`,
+        `上传路径：web（pure Node，无二进制）`,
+        `可见性：${onlySelf ? '仅自己可见（is_only_self=1）' : '公开'}`,
+        `原创：copyright=${copyright}（${copyright === '2' ? '转载' : '自制/原创'}）`,
+      ];
+      if (missionId) lines.push(`活动话题：missionId=${missionId}`);
+      if (publishAt) lines.push(`定时：${publishIso}（dtime=${publishAt}）`);
+      if (rb.found) {
+        lines.push(`回读：bvid=${rb.bvid} state=${rb.state} dtime=${rb.dtime} is_only_self=${rb.is_only_self}`);
+        if (publishAt && Number(rb.dtime) !== Number(publishAt)) lines.push(`注意：回读 dtime=${rb.dtime} 与请求 ${publishAt} 不一致，去创作中心核`);
+      } else {
+        lines.push('回读：暂未出现在稿件列表（刚提交可能延迟；别重复上传）');
+      }
       return { text: lines.join('\n') };
     },
     presentCall: present('上传视频到 B 站'),
@@ -186,17 +211,30 @@ export function apply(ctx, config) {
 
   ctx.tools.register({
     name: 'bili_check',
-    description: 'Check biliup binary and login state (cookies.json). Optionally pass a BV id to print that video via biliup show.',
+    description: 'Check Bilibili login (pure-Node web API) and optionally read back a BV id. biliup is optional; no binary is required for upload/check.',
     parameters: objectSchema({
-      bvid: { type: 'string', description: 'Optional BV id to query with biliup show.' },
+      bvid: { type: 'string', description: 'Optional BV id to read back.' },
     }, []),
     output: textOutput,
     async execute(args) {
       const lines = [
-        `biliup: ${cfg.biliupPath ? (existsSync(cfg.biliupPath) ? cfg.biliupPath : `MISSING（${cfg.biliupPath}）`) : '未配置（请设置 biliupPath 或 BILIUP_PATH）'}`,
-        `cookies: ${cfg.cookiePath ? (existsSync(cfg.cookiePath) ? cfg.cookiePath : `MISSING（${cfg.cookiePath}）`) : '未配置'}`,
+        `uploader: ${cfg.uploader}（web=pure Node；biliup=可选 fallback）`,
+        `biliup: ${cfg.biliupPath ? (existsSync(cfg.biliupPath) ? cfg.biliupPath : `MISSING（${cfg.biliupPath}）`) : '未配置（web 主路径不需要）'}`,
+        `cookies: ${cfg.cookiePath ? (existsSync(cfg.cookiePath) ? cfg.cookiePath : `MISSING（${cfg.cookiePath}）`) : '未配置 cookiePath'}`,
       ];
-      if (args.bvid) {
+      if (cfg.cookiePath && existsSync(cfg.cookiePath)) {
+        try {
+          const session = await checkWebLogin({ cookiePath: cfg.cookiePath });
+          lines.push(`web 登录：OK（${session.nav.uname || ''} / mid ${session.nav.mid || ''}）`);
+          if (args.bvid) {
+            const rb = await webReadback(args.bvid, session.header);
+            lines.push(`回读：${JSON.stringify(rb)}`);
+          }
+        } catch (error) {
+          lines.push(`web 登录：FAIL（${error.code || error.name}：${error.message}）`);
+        }
+      }
+      if (args.bvid && cfg.biliupPath && existsSync(cfg.biliupPath)) {
         const result = await runBiliup(cfg.biliupPath, ['show', args.bvid], {
           cwd: cfg.biliupPath.replace(/[\\/][^\\/]+$/, ''),
           timeoutMs: 120000,
@@ -205,7 +243,7 @@ export function apply(ctx, config) {
       }
       return { text: lines.join('\n') };
     },
-    presentCall: present('检查 biliup 状态'),
+    presentCall: present('检查 B 站登录状态'),
   });
 
   const skills = ctx.get('skills');
