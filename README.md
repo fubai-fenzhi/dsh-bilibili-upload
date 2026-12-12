@@ -70,6 +70,7 @@
     biliupPath: 'C:\path\to\biliup.exe'
     defaultTid: 21
     defaultTags: [DeepSeek Harness, DSH, 插件]
+    defaultMissionId: '4070254'   # 可选：设了则未显式传 missionId 时自动带 --mission-id
     defaultOnlySelf: true
     defaultSubmit: web
 ```
