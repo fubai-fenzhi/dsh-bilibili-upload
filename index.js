@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 
-import { classifyPublishState, normalizeCopyright, normalizeMissionId, normalizePublishAt, normalizeTags } from './lib/args.mjs';
+import { classifyPublishState, normalizeCopyright, normalizeMissionId, normalizePublishAt, normalizeTags, resolveMissionId } from './lib/args.mjs';
 import { normalizeConfig } from './lib/config.mjs';
 import { descRiskLine, assertDescSafe, formatRiskHits } from './lib/desc-risk.mjs';
 import { editArchive, readbackDescriptions, showArchive } from './lib/edit.mjs';
@@ -66,7 +66,7 @@ export function apply(ctx, config) {
       const submit = args.submit ?? cfg.defaultSubmit;
       const publishAt = normalizePublishAt(args.publishAt);
       const publishIso = publishAt ? new Date(publishAt * 1000).toISOString() : '';
-      const missionId = normalizeMissionId(args.missionId);
+      const missionId = resolveMissionId(args.missionId, cfg.defaultMissionId);
       const copyright = normalizeCopyright(args.copyright);
       const desc = args.desc ?? '';
 
